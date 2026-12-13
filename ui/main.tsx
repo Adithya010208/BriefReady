@@ -32,7 +32,7 @@ const paint=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(
 
 function App(){
   const [state,setState]=useState(readWorkspace);
-  const [server,setServer]=useState({ai:false,workspace:false});
+  const [server,setServer]=useState({ai:false,workspace:false,checking:location.protocol!=='file:'});
   const [storageAvailable,setStorageAvailable]=useState(true);
   const [stage,setStage]=useState('');
   const [error,setError]=useState('');
@@ -50,10 +50,16 @@ function App(){
   useEffect(()=>{
     if(location.protocol==='file:')return;
     const controller=new AbortController();
-    fetch('/api/health',{signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{
-      if(data)setServer({ai:Boolean(data.ai),workspace:Boolean(data.workspace)});
-    }).catch(()=>{});
-    return ()=>controller.abort();
+    const timer=window.setTimeout(()=>controller.abort(),5000);
+    let active=true;
+    fetch('/api/health',{signal:controller.signal,cache:'no-store'})
+      .then(response=>response.ok?response.json():null)
+      .catch(()=>null)
+      .then(data=>{
+        clearTimeout(timer);
+        if(active)setServer({ai:Boolean(data?.ai),workspace:Boolean(data?.workspace),checking:false});
+      });
+    return ()=>{active=false;clearTimeout(timer);controller.abort();};
   },[]);
   useEffect(()=>{
     if(dialogContent&&!dialog.current?.open)dialog.current?.showModal();
@@ -188,9 +194,10 @@ function App(){
       <button className="button quiet help-button" onClick={help}><CircleHelp/> Help</button>
     </div></header>
     <main id="workspace" className="frame quick-main" tabIndex={-1} ref={main}>
-      {server.workspace && state.route==='request' && <aside className="demo-entry">
-        <span>Explore a sample project from client request to delivery. No sign-in needed.</span>
-        <a className="button secondary" href="/judge">Open judge demo <ArrowRight/></a>
+      {!server.checking && state.route==='request' && <aside className="demo-entry">
+        {server.workspace ? <span>Explore a sample project from client request to delivery. No sign-in needed.</span> :
+          <span><strong>Quick Analyse only</strong><br/>For the full workspace, run <code>npm start</code> in the BriefReady project folder on this computer, then open the local demo.</span>}
+        <a className="button secondary" href={server.workspace?'/judge':'http://127.0.0.1:4173/judge'}>{server.workspace?'Open judge demo':'Open local demo'} <ArrowRight/></a>
       </aside>}
       {(state.route==='request'||!a)?<RequestPage state={state} stage={stage} error={error} external={server.ai} onText={request=>{patch({request});setError('');}}
         onLanguage={language=>patch({language})} onSubmit={submit} onOffline={()=>startAnalysis('offline')} onExample={example} onClear={()=>confirm('Clear request','Clear the request field? Existing analysis stays available.',()=>{patch({request:''});setError('');})} onResults={()=>route('requirements',true)}/>:

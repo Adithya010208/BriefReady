@@ -12,7 +12,12 @@ try{
   page.on('pageerror',err=>console.error(err.message));
   const click=name=>page.getByRole('button',{name,exact:true}).first().click();
   const see=text=>page.getByText(text,{exact:true}).first().waitFor();
+  await page.route('**/api/health',route=>route.fulfill({status:404}));
   await page.goto(url+'/');
+  await see('Quick Analyse only');
+  assert.equal(await page.getByRole('link',{name:'Open local demo'}).getAttribute('href'),'http://127.0.0.1:4173/judge');
+  await page.unroute('**/api/health');
+  await page.reload();
   const demoLink=page.getByRole('link',{name:'Open judge demo'});
   await demoLink.click();
   await click('Open ProofEngine');

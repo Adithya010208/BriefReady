@@ -206,6 +206,7 @@ h1{font-size:36px}
 .quick-main:has(.composer){padding-top:28px}
 .demo-entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:24px;padding:12px 16px;background:#f4f1ff;color:#382e63;border-radius:12px;font-size:14px}
 .demo-entry a{color:var(--primary);text-decoration:none}
+.demo-entry span{flex:1 1 320px}
 .composer{max-width:986px;margin:auto}
 .intro{display:flex;align-items:center;justify-content:space-between;min-height:143px;gap:15px;padding:0 3px}
 .intro h1{font-size:clamp(34px,3.5vw,44px);letter-spacing:-.05em}
