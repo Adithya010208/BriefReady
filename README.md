@@ -15,7 +15,7 @@ npm start
 
 Open the [judge demo](http://127.0.0.1:4173/judge) to explore sample projects without signing in. The [home page](http://127.0.0.1:4173/) opens Quick Analyse and links to the demo. For private projects, open [Business Workspace](http://127.0.0.1:4173/business) and choose **Create a workspace**.
 
-The standalone HTML only includes Quick Analyse. The demo, workspace and review links require the Node server. To update an existing clone, stop the server, run `git pull --ff-only` on `main`, then repeat the commands above.
+The standalone HTML and static build include Quick Analyse and a browser demo with sample client messages and simulated checkout checks. Demo changes reset on exit or reload. Private workspaces, client links and server-backed verification require the Node server. To update an existing clone, stop the server, run `git pull --ff-only` on `main`, then repeat the commands above.
 
 To work on the React interface, run `npm ci`, `npm run typecheck`, then `npm run build`. Vite compiles the TypeScript and Tailwind styles and copies the assets to `dist/` for the Node server. `npm run dev` starts a development preview with API requests proxied to the Node server on port 4173.
 

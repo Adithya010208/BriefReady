@@ -8,6 +8,7 @@ import '@fontsource/ibm-plex-sans/latin-500.css';
 import '@fontsource/ibm-plex-sans/latin-600.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import './workspace.css';
+import {BrowserDemo} from './BrowserDemo';
 import {analyse,examples,makeBrief} from '../dist/engine.mjs';
 import {multilingualRecords} from '../dist/language.mjs';
 import {StatusBadge,Tabs,Toast} from './components';
@@ -31,6 +32,12 @@ function readWorkspace():Workspace{
 const paint=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
 
 function App(){
+  const [demo,setDemo]=useState(location.hash==='#judge');
+  useEffect(()=>{
+    const navigate=()=>{setDemo(location.hash==='#judge');window.scrollTo(0,0);};
+    window.addEventListener('hashchange',navigate);
+    return ()=>window.removeEventListener('hashchange',navigate);
+  },[]);
   const [state,setState]=useState(readWorkspace);
   const [server,setServer]=useState({ai:false,workspace:false,checking:location.protocol!=='file:'});
   const [storageAvailable,setStorageAvailable]=useState(true);
@@ -181,6 +188,7 @@ function App(){
     void copy(records.join('\n'));
   }
 
+  if(demo)return <BrowserDemo/>;
   return <>
     <a className="skip-link" href="#workspace">Skip to workspace</a>
     <header className="masthead"><div className="frame masthead-inner">
@@ -189,15 +197,14 @@ function App(){
       </button>
       <nav className="mode-nav" aria-label="Workspaces">
         <button aria-current="page" onClick={()=>route('request',true)}><Zap/>Quick Analyse</button>
-        {server.workspace&&<a href="/business"><PanelsTopLeft/>Business Workspace</a>}
+        <a href={server.workspace?'/business':'#judge'}><PanelsTopLeft/>Business Workspace</a>
       </nav>
       <button className="button quiet help-button" onClick={help}><CircleHelp/> Help</button>
     </div></header>
     <main id="workspace" className="frame quick-main" tabIndex={-1} ref={main}>
       {!server.checking && state.route==='request' && <aside className="demo-entry">
-        {server.workspace ? <span>Explore a sample project from client request to delivery. No sign-in needed.</span> :
-          <span><strong>Quick Analyse only</strong><br/>For the full workspace, run <code>npm start</code> in the BriefReady project folder on this computer, then open the local demo.</span>}
-        <a className="button secondary" href={server.workspace?'/judge':'http://127.0.0.1:4173/judge'}>{server.workspace?'Open judge demo':'Open local demo'} <ArrowRight/></a>
+        <span>Explore a sample project from client request to delivery. No sign-in needed.</span>
+        <a className="button secondary" href={server.workspace?'/judge':'#judge'}>Open judge demo <ArrowRight/></a>
       </aside>}
       {(state.route==='request'||!a)?<RequestPage state={state} stage={stage} error={error} external={server.ai} onText={request=>{patch({request});setError('');}}
         onLanguage={language=>patch({language})} onSubmit={submit} onOffline={()=>startAnalysis('offline')} onExample={example} onClear={()=>confirm('Clear request','Clear the request field? Existing analysis stays available.',()=>{patch({request:''});setError('');})} onResults={()=>route('requirements',true)}/>:
