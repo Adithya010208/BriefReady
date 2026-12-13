@@ -1,0 +1,9 @@
+export type Status = 'confirmed' | 'unclear' | 'missing';
+export type Tab = 'requirements' | 'impact' | 'questions' | 'brief';
+export type Requirement = {id:number; title:string; category:string; status:Status; quote:string; start:number; reason:string;};
+export type Question = {id:number; text:string; reason:string; priority:'High'|'Medium'|'Low'; answer:string; reviewed:string;};
+export type Impact = {title:string; kind:string; note?:string; quote:string; extraQuote?:string; question:string; headers?:string[]; a?:string; b?:string; rows:string[][];};
+export type Deliverable = {id:number; title:string; original:string; done:boolean;};
+export type Analysis = {title:string; source:string; requirements:Requirement[]; impacts:Impact[]; questions:Question[]; deliverables:Deliverable[]; mode:string; warnings:string[]; outputLanguage?:string;};
+export type Language = 'English' | 'Tamil' | 'Tanglish';
+export type Workspace = {request:string; language:Language; analysis:Analysis|null; brief:string|null; route:'request'|Tab;};
