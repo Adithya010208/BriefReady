@@ -20,5 +20,5 @@ await writeFile(new URL('quick.css',dist),css);
 await writeFile(new URL('THIRD-PARTY-NOTICES.txt',dist),notices+'\n');
 const standalone=html.replace(script,()=>'<script type="module">'+js.replace(/<\/script/gi,'<\\/script')+'</script>')
   .replace(stylesheet,()=>'<style>'+css+'</style>')
-  .replace('</body>',()=>'<script type="text/plain" id="third-party-notices">'+notices.replace(/<\/script/gi,'<\\/script')+'</script></body>');
+  .replace(/<\/body>(?=\s*<\/html>\s*$)/i,()=>'<script type="text/plain" id="third-party-notices">'+notices.replace(/<\/script/gi,'<\\/script')+'</script></body>');
 await writeFile(new URL('../BriefReady.html',root),standalone);

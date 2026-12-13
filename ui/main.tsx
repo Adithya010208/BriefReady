@@ -8,7 +8,7 @@ import '@fontsource/ibm-plex-sans/latin-500.css';
 import '@fontsource/ibm-plex-sans/latin-600.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import './workspace.css';
-import {BrowserDemo} from './BrowserDemo';
+import {businessPage,openBusiness} from './business-page.mjs';
 import {analyse,examples,makeBrief} from '../dist/engine.mjs';
 import {multilingualRecords} from '../dist/language.mjs';
 import {StatusBadge,Tabs,Toast} from './components';
@@ -32,9 +32,9 @@ function readWorkspace():Workspace{
 const paint=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
 
 function App(){
-  const [demo,setDemo]=useState(location.hash==='#judge');
+  const [page,setPage]=useState(location.hash);
   useEffect(()=>{
-    const navigate=()=>{setDemo(location.hash==='#judge');window.scrollTo(0,0);};
+    const navigate=()=>{setPage(location.hash);window.scrollTo(0,0);};
     window.addEventListener('hashchange',navigate);
     return ()=>window.removeEventListener('hashchange',navigate);
   },[]);
@@ -188,7 +188,12 @@ function App(){
     void copy(records.join('\n'));
   }
 
-  if(demo)return <BrowserDemo/>;
+  const offlineHome=!server.checking&&!server.workspace&&!page;
+  if(server.checking&&!page)return <main className="frame quick-main" role="status">Opening BriefReady…</main>;
+  if(offlineHome||page==='#business'||page==='#judge'){
+    return <iframe title="Business workspace" className="business-frame" key={page} srcDoc={businessPage}
+      onLoad={event=>openBusiness(event.currentTarget.contentDocument,page==='#judge')}/>;
+  }
   return <>
     <a className="skip-link" href="#workspace">Skip to workspace</a>
     <header className="masthead"><div className="frame masthead-inner">
@@ -197,7 +202,7 @@ function App(){
       </button>
       <nav className="mode-nav" aria-label="Workspaces">
         <button aria-current="page" onClick={()=>route('request',true)}><Zap/>Quick Analyse</button>
-        <a href={server.workspace?'/business':'#judge'}><PanelsTopLeft/>Business Workspace</a>
+        <a href={server.workspace?'/business':'#business'}><PanelsTopLeft/>Business Workspace</a>
       </nav>
       <button className="button quiet help-button" onClick={help}><CircleHelp/> Help</button>
     </div></header>

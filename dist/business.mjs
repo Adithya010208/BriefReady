@@ -1,9 +1,11 @@
 import {makeBrief} from './engine.mjs';
 import {acceptanceStatuses,trackerStatuses,reviewActions,questionTypes,messageKinds,composeDraft,emptyQuote,calculateQuote,quoteText,inboxStatuses as statuses} from './lifecycle.mjs';
 
+if(document.querySelector('#worknav'))mountWorkspace(document);
+export function mountWorkspace(document,offline=null){
 const $=(s,r=document)=>r.querySelector(s);
 const root=$('#workspace'),dialog=$('#dialog'),toast=$('#toast');
-const judge=location.pathname==='/judge';
+const judge=offline?offline.judge:location.pathname==='/judge';
 const shareKey=location.pathname.startsWith('/review/')?location.pathname.split('/').at(-1):'';
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const idAttr=id=>' data-id="'+e(id)+'"';
@@ -44,6 +46,7 @@ let proof={plan:null,runs:[],change:''},proofTimer;
 let gmailResults=null,gmailQuery='',gmailLabels=null;
 function notify(text){toast.textContent=text;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.textContent='',4500);}
 async function api(path,body){
+  if(offline)return offline.request(path,body);
   let res;
   const headers=judge?{'X-BriefReady-Demo':'judge'}:{};
   if(body!==undefined)headers['Content-Type']='application/json';
@@ -92,7 +95,8 @@ function auth(){
   if(judge)return empty('Demo unavailable','Your session may have expired.')+'<a class="button primary" href="/judge">Open a fresh demo</a>';
   return '<div class="access">'+heading('Business workspace',mode==='register'?'Create a workspace for your client projects.':'Manage client requests, scope and delivery.')+
     '<section class="judge-entry"><h2>Explore BriefReady</h2><p>Open two sample projects and test a checkout in ProofEngine. No account needed.</p><a href="/judge" class="button">Open judge demo <span aria-hidden="true">→</span></a></section>'+
-    '<div class="access-divider">or '+(mode==='register'?'create your own workspace':'sign in to your workspace')+'</div>'+card(form('auth',
+    '<div class="access-divider">or '+(mode==='register'?'create your own workspace':'sign in to your workspace')+'</div>'+
+    (offline?sub('Browser workspace · Accounts and projects stay in this browser. Use a separate password from your server account.'):'')+card(form('auth',
     (mode==='register'?field('Business name','name','','text','required'):'')+
     field('Email','email','','email','required autocomplete="email"')+field('Password','password','','password','required minlength="12" autocomplete="'+(mode==='register'?'new-password':'current-password')+'"')+
     actions(send(mode==='register'?'Create workspace':'Sign in')+button(mode==='register'?'Use an existing workspace':'Create a workspace','auth-mode','','ghost'))))+'</div>';
@@ -107,7 +111,7 @@ function dashboard(){
   return heading('Overview',account.name,button('View projects','section','Projects','primary'))+
     (judge?'<section class="judge-entry"><h2>Try the checkout challenge</h2><p>Should a ₹1,000 order ship free? Start with the client’s message or go straight to the reviewed scope and test the checkout.</p>'+
       actions((ready?button('Open ProofEngine','verify-demo',ready.id):'')+(guided?button('Explore client request','guided-project',guided.id):button('Start guided demo','start-demo')))+
-      '<small>Sample data only · Session ends '+e(date(account.demoExpiry))+' · Exiting clears this demo.</small></section>':
+      (offline?'<small>Sample data only · Reloading or exiting clears this demo.</small></section>':'<small>Sample data only · Session ends '+e(date(account.demoExpiry))+' · Exiting clears this demo.</small></section>'):
       card(record('<div><h2>From First Message to Verified Delivery</h2>'+sub('Explore a synthetic shop enquiry, clarify delivery charges and run ProofEngine against three checkout builds.')+'</div>',button('Start guided demo','start-demo','','primary'))))+
     wrap('overview-counts',counts.map(([name,n,dest])=>'<button class="card" data-action="section"'+idAttr(dest)+'><span>'+e(name)+'</span><strong>'+n+'</strong></button>').join(''))+
     card('<h2>Recent projects</h2>'+ (recent||sub('Create a project or import a client message to get started.'))+
@@ -343,7 +347,7 @@ function verification(){
   const proposal=plan.cases.length?form('proof',
     table(['Check','Source','Order value','Expected charge'],plan.cases.map(c=>[c.id,c.requirementIds.join(', '),'₹'+c.input,'₹'+c.expected]))+
     fields(select('Synthetic shop build','build',[['checkout-1','1 · Original checkout'],['checkout-2','2 · Boundary fix'],['checkout-3','3 · Revised fee']],latest?.build||'checkout-1')+
-      select('Run using','method',[['API','API · GET /api → delivery'],['Browser','Browser · fill subtotal and calculate']],latest?.method||'API'))+
+      select('Run using','method',offline?[['Browser','Simulated checkout in this browser']]:[['API','API · GET /api → delivery'],['Browser','Browser · fill subtotal and calculate']],latest?.method||'API'))+
     check('I approve these expected charges and authorise checks on the isolated demo checkout.','authorized')+
     actions(send('Approve and run checks',pending?'disabled':''))):sub(plan.reason);
   const history=runs.map(run=>card(stack(record('<div><h3>'+e(run.build+' · '+run.method+' · Scope v'+run.version)+'</h3>'+
@@ -354,7 +358,7 @@ function verification(){
     '<details><summary>Source evidence and approved criterion</summary>'+quote(run.criteria)+run.rules.map(rule=>sub(rule.id+' · '+rule.quote)).join('')+'</details>'+
     run.results.filter(t=>t.status==='Failed').map(t=>button('Trace '+t.id,'trace',run.id+'/'+t.id)).join('')))).join('');
   return stack(card(stack('<h2>ProofEngine · Scope v'+p.baselines.at(-1).version+'</h2>'+
-    sub('Compare reviewed delivery charges with an isolated checkout. Only synthetic order values reach the runner.')+
+    sub(offline?'Simulated checks use sample checkout rules in this browser.':'Compare reviewed delivery charges with an isolated checkout. Only synthetic order values reach the runner.')+
     plan.rules.filter(r=>r.question).map(r=>quote(r.question+' — '+r.quote)).join('')+proposal))+
     (pending?sub('Checking the demo shop. Results refresh automatically.'):'')+
     (latest&&!latest.stale&&!pending?card(stack('<h2>Delivery report</h2>'+area('Edit before exporting','report',deliveryReport(),'class="long"')+
@@ -550,6 +554,10 @@ document.addEventListener('submit',ev=>{
   },trigger,key==='analyse'?'Analysis ready':['import','gmail-import','gmail-search'].includes(key)?'':key==='public'?'Response submitted':'Saved');
 });
 document.addEventListener('click',ev=>{
+  const link=ev.target.closest('a[href]');
+  if(offline&&link&&['/','/judge'].includes(link.getAttribute('href'))){
+    ev.preventDefault();location.hash=link.getAttribute('href')==='/'?'quick':'judge';return;
+  }
   const b=ev.target.closest('[data-action]');if(!b||busy)return;
   if(b.dataset.action==='reset-inbox-filter'){conversation='';inboxFilter={query:'',status:'',assignment:''};render();return;}
   const {action,id}=b.dataset;
@@ -595,7 +603,8 @@ document.addEventListener('click',ev=>{
   if(action==='correct'){submitted=false;render();return;}
   if(action==='logout'){run(async()=>{
     await work('logout',{});
-    if(judge){location.replace('/business');return;}
+    mode='login';
+    if(judge){if(offline)location.hash='business';else location.replace('/business');return;}
     account=null;p=null;conversation='';projects=[];inbox=[];shares=[];draftProject=null;incoming='';quoteDraft=null;opened='';search='';
     gmailResults=null;gmailQuery='';gmailLabels=null;inboxFilter={query:'',status:'',assignment:''};
   });return;}
@@ -680,7 +689,7 @@ document.addEventListener('click',ev=>{
     try{
       const q=readQuote(),text=quoteText(q,calculateQuote(q));
       if(action==='quote-copy')copy(text);
-      else{const print=$('#print-area');print.textContent=text;print.hidden=false;window.print();print.hidden=true;}
+      else{const print=$('#print-area');print.textContent=text;print.hidden=false;document.defaultView.print();print.hidden=true;}
     }catch(err){notify(err.message);}
     return;
   }
@@ -713,3 +722,4 @@ if(shareKey){
   }
   render();
 }).catch(err=>{error=err.message;render();});
+}

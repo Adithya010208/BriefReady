@@ -1,15 +1,14 @@
+import {applyEdit,sampleProject,analyseLocally} from './project.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import {approve,propose,demoRequest,demoDecision,demoChange} from './proof.mjs';
+import {approve,propose,demoRequest,demoChange} from './proof.mjs';
 import {openJobs} from './jobs.mjs';
 import {pushEnabled,gmailSending,metaSending,identify,watch,changes,recipient,sendReply,messageDigest} from './gateway.mjs';
 import {randomBytes, randomUUID, createHash, scryptSync, timingSafeEqual} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
-import {analyse} from './dist/engine.mjs';
-import {multilingualRecords,detectLanguage} from './dist/language.mjs';
 import {importMessages} from './intake.mjs';
 import {integrationFlags,seal,unseal,googleStart,exchangeGoogle,freshGoogle,revokeGoogle,gmailSearch,gmailImport,gmailLabels,gmailLabelPage} from './integrations.mjs';
-import {acceptanceStatuses,trackerStatuses,reviewActions,builtIns,calculateQuote,briefSnapshot,suggestChanges,classifyMessage,questionTypes,inboxStatuses} from './dist/lifecycle.mjs';
+import {reviewActions,builtIns,calculateQuote,suggestChanges,classifyMessage,questionTypes,inboxStatuses} from './dist/lifecycle.mjs';
 
 const now=()=>new Date().toISOString();
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -26,7 +25,6 @@ const missing=()=>{throw fail(404,'This record is unavailable.');};
 const item=(items,id)=>items.find(x=>x.id===id)||missing();
 const addAudit=(p,event,note='')=>{p.audit.unshift({id:randomUUID(),event,note,at:now()});p.audit=p.audit.slice(0,100);};
 const locales=['English','Tamil','Tanglish'];
-const priorities=['High','Medium','Low'];
 
 export function openWorkspace({externalAnalysis}={}) {
   const monitorEnabled=integrationFlags.gmail&&process.env.BRIEFREADY_GMAIL_MONITOR==='1';
@@ -363,16 +361,6 @@ export function openWorkspace({externalAnalysis}={}) {
     }
   }
   function storeSettings(w,next){run('UPDATE accounts SET settings=? WHERE id=?',encode(next),w.id);return next;}
-  function addQuestionTracker(q){
-    return {...q,owner:'',followUp:'',status:q.reviewed?'Resolved':'Not sent',created:now(),updated:now()};
-  }
-  function analyseLocally(source,language){
-    const records=multilingualRecords(source,language);
-    const result=analyse(source,records||undefined);
-    if(records)result.mode='Local multilingual analysis';
-    result.language=detectLanguage(source);
-    return result;
-  }
   const authRoutes=new Set(['register','login','logout']);
   async function authentication(req,res,op,body) {
     if(op==='logout'){
@@ -399,19 +387,6 @@ export function openWorkspace({externalAnalysis}={}) {
     run('INSERT INTO sessions(hash,owner,expiry) VALUES(?,?,?)',digest(id),user.id,Date.now()+age*1000);
     res.setHeader('Set-Cookie',sessionCookie(id,age));
     return {account:accountSummary(user)};
-  }
-  function patchTemplate(p,a,id) {
-    const t=[...builtIns,...settings(a).templates].find(t=>t.id===id);
-    if(!t)missing();
-    p.template=t.name;
-    if(!p.analysis)return;
-    for(const text of t.questions) {
-      if(p.analysis.questions.some(q=>q.text===text))continue;
-      const n=Math.max(0,...p.analysis.requirements.map(x=>x.id),...p.analysis.questions.map(x=>x.id))+1;
-      const reason='Suggested by the '+t.name+' template. This decision is unconfirmed.';
-      p.analysis.requirements.push({id:n,title:text,category:'Acceptance',status:'missing',quote:'',start:-1,reason,output:false,question:text,priority:'Medium'});
-      p.analysis.questions.push(addQuestionTracker({id:n,text,reason,priority:'Medium',answer:'',reviewed:''}));
-    }
   }
   function createShare(p,a,body) {
     const kind=body.kind;
@@ -554,14 +529,6 @@ export function openWorkspace({externalAnalysis}={}) {
         addAudit(p,'Delivery checks approved',spec.build+' · '+spec.method);
         break;
       }
-      case 'demo-reply':{
-        if(!p.demo||p.baselines.length)bad('This action requires a new demo.');
-        const q=p.analysis.questions.find(q=>q.text.includes('delivery cost'));
-        if(!q||q.answer)conflict('This decision already has a response.');
-        q.answer=demoDecision;q.status='Awaiting review';
-        addAudit(p,'Synthetic client answer received',demoDecision);
-        break;
-      }
       case 'batch':{
         if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>50)bad('Select up to 50 project messages.');
         const selected=[...new Set(b.ids)].map(id=>row('SELECT id,data FROM inbox WHERE id=? AND owner=? AND project=?',id,a.id,p.id)||missing());
@@ -585,157 +552,17 @@ export function openWorkspace({externalAnalysis}={}) {
         addAudit(p,'Selected messages reviewed',String(selected.length));
         break;
       }
-      case 'template':patchTemplate(p,a,b.id);break;
-      case 'analysis':
-        if(p.baselines.length)conflict('A reviewed baseline exists. Use Scope changes to capture later client instructions.');
-        if(b.gmailDerived)p.gmailDerived=true;
-        p.analysis=b.result;p.request=b.source;
-        p.analysis.questions=p.analysis.questions.map(addQuestionTracker);
-        if(b.template)patchTemplate(p,a,b.template);
-        addAudit(p,'Request analysed',p.analysis.mode);break;
-      case 'brief':p.brief=bounded(b.text,60000);break;
-      case 'tracker':{
-        const q=item(p.analysis?.questions||[],Number(b.id));
-        q.text=validateInput(b.text,1200);q.owner=bounded(b.owner,120);q.followUp=date(b.followUp);q.updated=now();
-        if(bodyHas(b,'priority')&&priorities.includes(b.priority))q.priority=b.priority;
-        q.answer=bounded(b.answer,4000);
-        q.status=trackerStatuses.includes(b.status)&&b.status!=='Resolved'?b.status:'Awaiting review';
-        if(b.approve===true&&q.answer){q.reviewed=q.answer;q.status='Resolved';}
-        else if(q.reviewed){q.status='Resolved';}
-        addAudit(p,'Clarification updated',q.status);break;
-      }
-      case 'baseline':{
-        if(p.changes.some(c=>c.review==='Approve'&&!c.applied))conflict('Publish approved scope changes before creating another baseline.');
-        const snapshot=briefSnapshot(p);
-        const previous=p.baselines.at(-1);
-        if(previous?.changeIds?.length){
-          if(encode(previous.decisions||[])===encode(snapshot.decisions))conflict('The latest scope revision already includes the reviewed decisions.');
-          snapshot.requirements=previous.requirements;
-          snapshot.deliverables=previous.deliverables;
-          snapshot.changeIds=previous.changeIds;
-          snapshot.brief=previous.brief.replace(/\n\nUnresolved decisions\n[\s\S]*$/, '')+
-            '\n\nUnresolved decisions\n'+(p.analysis.questions.filter(q=>!q.reviewed).map(q=>'• '+q.text).join('\n')||'None recorded')+
-            '\n\nReviewed client responses\n'+(snapshot.decisions.map(q=>'• '+q.question+' — '+q.answer).join('\n')||'None recorded');
-        }
-        if(previous&&previous.brief===snapshot.brief)conflict('The reviewed brief matches the latest baseline.');
-        p.baselines.push({...snapshot,version:(previous?.version||0)+1,at:now()});
-        if(previous)for(const c of p.acceptance)c.stale=true;
-        addAudit(p,'Scope baseline saved','Version '+p.baselines.at(-1).version);break;
-      }
-      case 'change-intake':{
-        const base=p.baselines.at(-1);
-        if(!base)bad('Save a reviewed scope baseline first.');
-        const source=originalSource(b.text);
-        for(const c of suggestChanges(base,source)){
-          if(p.changes.some(x=>x.quote===c.quote&&x.baseline===base.version))continue;
-          const intended=bounded(b.intended,300);
-          const terms=(intended.toLowerCase().match(/\p{L}{4,}/gu)||[]).filter(x=>!['only','update','review','scope','change'].includes(x));
-          const outsideScope=terms.length>0&&!terms.some(x=>c.quote.toLowerCase().includes(x)||c.previous?.quote.toLowerCase().includes(x));
-          p.changes.push({...c,id:randomUUID(),source,baseline:base.version,review:'Awaiting review',applied:false,received:now(),intended,outsideScope});
-        }
-        addAudit(p,'Scope change candidates recorded');break;
-      }
-      case 'change-review':{
-        const c=item(p.changes,b.id);
-        if(c.applied)conflict('This change already belongs to a published revision.');
-        if(!reviewActions.includes(b.action))bad('Choose a review action.');
-        c.review=b.action;c.proposed=validateInput(b.proposed,4000);c.reviewed=now();
-        if(c.proposed!==c.quote)c.verification=suggestChanges(p.baselines.at(-1),c.proposed)[0]?.verification||[];
-        addAudit(p,'Scope change reviewed',c.review);break;
-      }
-      case 'publish-changes':{
-        const base=p.baselines.at(-1);
-        if(!base)bad('Save a reviewed baseline first.');
-        const approved=p.changes.filter(c=>c.review==='Approve'&&!c.applied);
-        if(!approved.length)bad('Approve a scope change first.');
-        if(approved.some(c=>c.baseline!==base.version))conflict('A proposal belongs to an older baseline. Re-enter that instruction against the current version.');
-        const requirements=[...base.requirements];
-        const deliverables=[...base.deliverables];
-        for(const c of approved){
-          if(c.previous&&['Existing requirement modification','Requirement removal','Contradiction'].includes(c.kind)){
-            const i=requirements.findIndex(r=>r.quote===c.previous.quote);
-            if(i>=0)requirements.splice(i,1);
-            for(const title of c.affected){const j=deliverables.indexOf(title);if(j>=0)deliverables.splice(j,1);}
-          }
-          if(c.kind!=='Requirement removal'){
-            requirements.push({...c.record,title:c.proposed,quote:c.quote,reviewedText:c.proposed,status:'confirmed',changeId:c.id});
-            if(c.record?.output&&c.record.category!=='Exclusions'&&!deliverables.includes(c.proposed))deliverables.push(c.proposed);
-          }
-          c.applied=true;
-        }
-        const group=predicate=>requirements.filter(predicate).map(r=>'• '+(r.reviewedText||r.quote)).join('\n')||'To be confirmed';
-        const text=[p.title,'Reviewed scope\n'+group(r=>!['Exclusions','Responsibilities','Timeline','Acceptance'].includes(r.category)),
-          'Deliverables\n'+(deliverables.map(x=>'• '+x).join('\n')||'To be confirmed'),'Explicit exclusions\n'+group(r=>r.category==='Exclusions'),
-          'Timeline\n'+group(r=>r.category==='Timeline'),'Responsibilities\n'+group(r=>r.category==='Responsibilities'),
-          'Acceptance criteria\n'+group(r=>r.category==='Acceptance'),
-          'Unresolved decisions\n'+(p.analysis.questions.filter(q=>!q.reviewed).map(q=>'• '+q.text).join('\n')||'None recorded'),
-          'Reviewed client responses\n'+(base.decisions?.map(q=>'• '+q.question+' — '+q.answer).join('\n')||'None recorded')].join('\n\n');
-        p.baselines.push({...base,brief:text,requirements,deliverables,version:base.version+1,at:now(),changeIds:approved.map(c=>c.id)});
-        for(const x of p.acceptance){if(x.proof||approved.some(c=>c.affected.includes(x.title)||c.previous?.quote===x.evidence))x.stale=true;}
-        if(p.completedAt){p.reopenedAt=now();p.completedAt=null;}
-        addAudit(p,'Approved scope changes published','Version '+(base.version+1));break;
-      }
-      case 'complete':{
-        const relevant=p.acceptance.filter(c=>!c.stale);
-        const deliverables=p.baselines.at(-1)?.deliverables||[];
-        if(!relevant.length||!deliverables.every(d=>relevant.some(c=>c.title===d))||
-          relevant.some(c=>!c.approved||!['Accepted','Not applicable'].includes(c.status)))bad('Review acceptance for each deliverable before marking the project complete.');
-        p.completedAt=now();p.completionFeedback=bounded(b.feedback,4000);
-        addAudit(p,'Project marked complete');break;
-      }
-      case 'quotation':{
-        if(!b.quote||typeof b.quote!=='object')bad('Provide a quotation.');
-        const input=b.quote, quote={};
-        for(const k of ['business','client','title','number','date','valid','currency','discount','tax','charges','milestones','terms','notes'])quote[k]=bounded(input[k],4000);
-        if(!quote.title||!quote.number||!date(quote.date)||(quote.valid&&(!date(quote.valid)||quote.valid<quote.date)))bad('Enter the quotation number, title and valid dates.');
-        if(!Array.isArray(input.items)||!input.items.length||input.items.length>80)bad('Add between 1 and 80 quotation items.');
-        quote.items=input.items.map(i=>({name:validateInput(i.name,240),quantity:bounded(i.quantity,6),price:bounded(i.price,20)}));
-        let totals;
-        try{totals=calculateQuote(quote);}catch(e){bad(e.message);}
-        p.quotes.push({id:randomUUID(),quote,totals,version:p.quotes.length+1,baseline:p.baselines.at(-1)?.version||null,at:now(),issued:b.issued===true});
-        addAudit(p,b.issued?'Quotation marked issued':'Quotation draft saved',quote.number);break;
-      }
-      case 'acceptance-create':{
-        const base=p.baselines.at(-1);
-        if(!base)bad('Save a scope baseline first.');
-        for(const title of base.deliverables){
-          if(p.acceptance.some(x=>x.title===title&&!x.stale))continue;
-          const r=base.requirements.find(r=>r.title===title||r.reviewedText===title)||null;
-          p.acceptance.push({id:randomUUID(),requirement:r?.id||r?.changeId||null,title,criteria:r?.quote||title,
-            evidence:r?.quote||'',approved:false,stale:false,status:'Pending',clientStatus:'Awaiting review',comment:'',baseline:base.version});
-        }
-        addAudit(p,'Acceptance criteria proposed');break;
-      }
-      case 'acceptance-update':{
-        const c=item(p.acceptance,b.id);
-        const next=validateInput(b.criteria,4000);
-        if(c.proof&&(c.stale||next!==c.criteria))conflict('Use ProofEngine to review updated delivery checks.');
-        if(c.criteria!==next){c.approved=false;c.criteria=next;}
-        if(b.approve===true){c.approved=true;c.stale=false;c.baseline=p.baselines.at(-1)?.version;}
-        c.status=acceptanceStatuses.includes(b.status)&&c.approved?b.status:'Pending';c.comment=bounded(b.comment,4000);
-        addAudit(p,'Acceptance criterion updated',c.title);break;
-      }
       case 'share-revoke':{
         if(!run('UPDATE shares SET revoked=1 WHERE project=? AND id=?',p.id,b.id).changes)missing();
         addAudit(p,'Client link revoked');break;
       }
       case 'reply-review':reviewReply(p,b);break;
-      default:missing();
+      default:return applyEdit(p,(op==='template'||b.template)?settings(a):null,op,b);
     }
     return p;
   }
   function seedDemo(a,reviewed=false){
-    const id=randomUUID();
-    const project={id,demo:true,title:reviewed?'Checkout · Ready to verify':'Delivery rules · Synthetic demo',client:'Demo shop',updated:now(),created:now(),revision:0,request:demoRequest,analysis:null,brief:'',template:'',baselines:[],changes:[],quotes:[],acceptance:[],audit:[]};
-    updateProject(project,a,'analysis',{source:demoRequest,result:analyseLocally(demoRequest,'English')});
-    if(reviewed){
-      updateProject(project,a,'demo-reply',{});
-      const decision=project.analysis.questions.find(q=>q.answer);
-      updateProject(project,a,'tracker',{...decision,approve:true});
-      updateProject(project,a,'baseline',{});
-      updateProject(project,a,'acceptance-create',{});
-      addAudit(project,'Sample reviewed scope loaded');
-    }
+    const project=sampleProject(reviewed),id=project.id;
     run('INSERT INTO projects(id,owner,data) VALUES(?,?,?)',id,a.id,encode(project));
     insertMessages(a.id,[{key:id,body:demoRequest,subject:project.title,source:'Synthetic demo',sender:project.client,time:now()}]);
     run('UPDATE inbox SET project=? WHERE owner=? AND dedupe=?',id,a.id,id);
