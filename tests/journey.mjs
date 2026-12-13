@@ -12,7 +12,7 @@ try{
   page.on('pageerror',err=>console.error(err.message));
   const click=name=>page.getByRole('button',{name,exact:true}).first().click();
   const see=text=>page.getByText(text,{exact:true}).first().waitFor();
-  await page.goto(url+'/business');
+  await page.goto(url+'/');
   const demoLink=page.getByRole('link',{name:'Open judge demo'});
   await demoLink.click();
   await click('Open ProofEngine');

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node server.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build && node ui/publish.mjs",
     "typecheck": "tsc --noEmit",

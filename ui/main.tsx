@@ -188,6 +188,10 @@ function App(){
       <button className="button quiet help-button" onClick={help}><CircleHelp/> Help</button>
     </div></header>
     <main id="workspace" className="frame quick-main" tabIndex={-1} ref={main}>
+      {server.workspace && state.route==='request' && <aside className="demo-entry">
+        <span>Explore a sample project from client request to delivery. No sign-in needed.</span>
+        <a className="button secondary" href="/judge">Open judge demo <ArrowRight/></a>
+      </aside>}
       {(state.route==='request'||!a)?<RequestPage state={state} stage={stage} error={error} external={server.ai} onText={request=>{patch({request});setError('');}}
         onLanguage={language=>patch({language})} onSubmit={submit} onOffline={()=>startAnalysis('offline')} onExample={example} onClear={()=>confirm('Clear request','Clear the request field? Existing analysis stays available.',()=>{patch({request:''});setError('');})} onResults={()=>route('requirements',true)}/>:
         <>

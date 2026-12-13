@@ -10,10 +10,12 @@ Install Node.js 24 or later. From this directory:
 
 ```powershell
 npm ci
-node server.mjs
+npm start
 ```
 
-Open http://127.0.0.1:4173. Quick Analyse is available immediately. Open **Help → Business workspace**, then **Create a workspace** to start the private workflow. The prebuilt Quick Analyse assets run without a package install or AI key. The single-file HTML also opens as an offline Quick Analyse build. Workspace and review links require the Node server.
+Open the [judge demo](http://127.0.0.1:4173/judge) to explore sample projects without signing in. The [home page](http://127.0.0.1:4173/) opens Quick Analyse and links to the demo. For private projects, open [Business Workspace](http://127.0.0.1:4173/business) and choose **Create a workspace**.
+
+The standalone HTML only includes Quick Analyse. The demo, workspace and review links require the Node server. To update an existing clone, stop the server, run `git pull --ff-only` on `main`, then repeat the commands above.
 
 To work on the React interface, run `npm ci`, `npm run typecheck`, then `npm run build`. Vite compiles the TypeScript and Tailwind styles and copies the assets to `dist/` for the Node server. `npm run dev` starts a development preview with API requests proxied to the Node server on port 4173.
 
